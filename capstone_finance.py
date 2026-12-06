@@ -11,7 +11,7 @@ Business Questions:
 
 import pandas as pd
 import matplotlib.pyplot as plt
-import seaborn as sns
+from pathlib import Path
 
 # ── 1. LOAD ───────────────────────────────────────────────────
 
@@ -47,7 +47,7 @@ print(df["Loan Status"].value_counts())
 
 # 1. The raw dataset contains 5,000 rows and 11 columns.
 # 2. Column names contain capital letters and spaces.
-# 3. Application Date contains 30 missing values, inconsistent date formats, and invalid data entries.
+# 3. Application Date contains 30 blank values, 20 invalid entries (e.g., "TBD", "unknown", "00/00/0000"), and some dates typed in a different format (e.g., 03/14/2025).
 # 4. Loan Amount and Profit are stored as currency strings instead of numeric values.
 # 5. Negative profits represent losses from defaulted loans. 
 # 6. Industry contains inconsistent capitalization, extra spaces, and two misspelled categories.
@@ -71,7 +71,7 @@ df = df.drop_duplicates().copy()
 
 print("Rows after removing duplicates:", len(df))
 
-# Comvert mixed date formats into a consistent datetime format. Invalid dates become NaT rather than inventing application dates.
+# Convert mixed date formats into a consistent datetime format. Invalid entries (30 blanks + 20 junk values = 50 total) become NaT rather than inventing application dates. Dates are not used in the three business questions, so these rows are kept.
 df["application_date"] = pd.to_datetime(
     df["application_date"],
     format="mixed",
@@ -125,7 +125,7 @@ print(df["region"].value_counts())
 print("Missing credit scores:")
 print(df["credit_score"].isnull().sum())
 
-# Treat 9,999 employees as an invalid placeholder because it is inconsistent with the small-business portfolio. Preserve the associated loan and financial information.
+# Treat 9999 employees as an invalid placeholder because it is inconsistent with the small-business portfolio. Preserve the associated loan and financial information.
 df["employees"] = df["employees"].replace(9999, float("nan"))
 
 print("Cleaned employee statistics:")
@@ -256,8 +256,6 @@ print(f"Lowest default rate: {lowest_rate:.2f}%")
 print(f"Default rate gap: {risk_gap:.2f} percentage points")
 print(f"Relative default risk: {risk_multiple:.2f} times")
 
-from pathlib import Path
-
 # Create the charts folder if it does not exist.
 Path("charts").mkdir(exist_ok=True)
 
@@ -325,31 +323,31 @@ plt.close()
 # Which industries generate the highest and lowest net profit relative to their total loan amounts?
 
 # Calculate total lending and net profit for each industry.
-industry_summmary = df.groupby("industry").agg(
+industry_summary = df.groupby("industry").agg(
     total_loans=("loan_id", "count"),
     total_lending=("loan_amount", "sum"),
     net_profit=("profit", "sum")
 )
 
 # Normalize net profit by total lending to compare industries with different amounts of capital.
-industry_summmary["profit_ratio"] = (
-    industry_summmary["net_profit"] / industry_summmary["total_lending"] * 100
+industry_summary["profit_ratio"] = (
+    industry_summary["net_profit"] / industry_summary["total_lending"] * 100
 )
 
 # Sort industries by profitability.
-industry_summmary = industry_summmary.sort_values(
+industry_summary = industry_summary.sort_values(
     "profit_ratio"
 )
 
 print("======= QUESTION 2 =======")
-print(industry_summmary.round(2).to_string())
+print(industry_summary.round(2).to_string())
 
 # Identify the best and worst performing industries.
-best_industry = industry_summmary["profit_ratio"].idxmax()
-worst_industry = industry_summmary["profit_ratio"].idxmin()
+best_industry = industry_summary["profit_ratio"].idxmax()
+worst_industry = industry_summary["profit_ratio"].idxmin()
 
-best_ratio = industry_summmary["profit_ratio"].max()
-worst_ratio = industry_summmary["profit_ratio"].min()
+best_ratio = industry_summary["profit_ratio"].max()
+worst_ratio = industry_summary["profit_ratio"].min()
 
 # Measure the difference in profitability.
 profitability_gap = best_ratio - worst_ratio
@@ -362,7 +360,7 @@ print(f"Lowest profit-to-loan ratio: {worst_ratio:.2f}%")
 
 # Calculate combined net profit from all other industries.
 other_industries_profit = (
-    industry_summmary["net_profit"].sum() - industry_summmary.loc[worst_industry, "net_profit"]
+    industry_summary["net_profit"].sum() - industry_summary.loc[worst_industry, "net_profit"]
 )
 
 print(f"Net profit excluding {worst_industry}: "
@@ -371,14 +369,14 @@ print(f"Net profit excluding {worst_industry}: "
 # Use green for positive profitability and red for losses.
 colors = [
     "#C94B4B" if value < 0 else "#27866C"
-    for value in industry_summmary["profit_ratio"]
+    for value in industry_summary["profit_ratio"]
 ]
 
 plt.figure(figsize=(10, 6))
 
 bars = plt.barh(
-    industry_summmary.index,
-    industry_summmary["profit_ratio"],
+    industry_summary.index,
+    industry_summary["profit_ratio"],
     color=colors,
     height=0.6
 )
@@ -406,8 +404,8 @@ plt.ylabel("Industry")
 
 # Provide enough space for the percentage labels.
 plt.xlim(
-    industry_summmary["profit_ratio"].min() - 1.5,
-    industry_summmary["profit_ratio"].max() + 1.5
+    industry_summary["profit_ratio"].min() - 1.5,
+    industry_summary["profit_ratio"].max() + 1.5
 )
 
 plt.legend(loc="lower right")
@@ -546,7 +544,7 @@ plt.close()
 # Finding: Borrowers scoring 580-669 generate a net profit ratio of -2.89% despite an average annual interest rate of 12.10%. Borrowers scoring 740-850 generate a positive profit ratio of 2.18% at a lower interest rate of 7.33%.
 # Additional insight: The 580-669 credit group generates approximately $4.95 million in net losses, indicating that higher interest rates have not sufficiently compensated for observed default losses.
 # Business implication: The bank should reassess its risk-based pricing strategy and strengthen borrower cash flow and repayment capacity assessments rather than relying solely on higher interest rates.
-# Limitation: Profit represents financial performance to date, not lifetime loan returns. Interest rates are annual contractual rates, while earnings and losses are cumulative. The analysis does not establish a casual relationship between pricing and profitability.
+# Limitation: Profit represents financial performance to date, not lifetime loan returns. Interest rates are annual contractual rates, while earnings and losses are cumulative. The analysis does not establish a causal relationship between pricing and profitability.
 
 # ── 8. SAVE CLEAN DATA ────────────────────────────────────────
 
